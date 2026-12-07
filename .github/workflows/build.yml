@@ -1,0 +1,56 @@
+
+name: Build APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository herunterladen
+        uses: actions/checkout@v4
+
+      - name: Build-Datei sichern
+        run: cp .github/workflows/build.yml /tmp/build.yml
+
+      - name: Projekt entpacken
+        run: |
+          unzip -o cinema-os-build-fertig.zip -d extracted
+          ROOT=$(find extracted -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          if [ -z "$ROOT" ]; then
+            echo "Projektdateien nicht gefunden."
+            exit 1
+          fi
+          tar -C "$ROOT" --exclude='./.github' -cf - . | tar -xf - .
+          mkdir -p .github/workflows
+          cp /tmp/build.yml .github/workflows/build.yml
+
+      - name: Java 17 einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle 8.7 einrichten
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Android SDK einrichten
+        uses: android-actions/setup-android@v3
+
+      - name: Android SDK installieren
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: APK bauen
+        run: gradle :app:assembleDebug
+
+      - name: APK als Artefakt speichern
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinema-os-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
